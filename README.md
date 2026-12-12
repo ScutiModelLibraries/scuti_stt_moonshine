@@ -21,7 +21,7 @@ asyncio.run(main())
 ## Install
 
 ```bash
-uv add "scuti-stt-moonshine @ git+https://github.com/ScutiModelServices/STT_Moonshine_Model.git"
+uv add "scuti-stt-moonshine @ git+https://github.com/ModelLibraries/scuti_stt_moonshine.git"
 ```
 
 ## Layout
