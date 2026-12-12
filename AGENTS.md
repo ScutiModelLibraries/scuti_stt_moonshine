@@ -1,24 +1,25 @@
-# STT_Moonshine_Model
+# scuti_stt_moonshine
 
-Moonshine (`useful-moonshine-onnx`, `base`, float, CPU) served over HTTP, behind the shared model-service admin page, tokens and settings. Port 29301, env prefix `SERVICE_`, token prefix `moonshine_`. A drop-in for `STT_Whisper_Model`'s `POST /v1/transcribe` shape (English only, no word timestamps); the caller decodes audio. Built from `STT_Whisper_Model`.
+English transcription library built on local Moonshine ONNX weights (CPU). Import it and call it — no web server, admin page, tokens, settings files or Docker.
 
-## Agent instructions
-This file is the one instruction file for every coding agent; `CLAUDE.md` only imports it (`@AGENTS.md`). Edit this file, never `CLAUDE.md`.
+## Layout
 
-## Commands (from this folder, venv `.venv`, managed by uv)
-- Install: `uv sync` (`winget install astral-sh.uv` if uv is missing)
-- Test: `uv run pytest -q` (fake model, no weights). `tests/test_admin_ui.py` needs Playwright and its browser and is skipped without it. On Windows, if uv fails with "cannot move the file to a different disk drive", set `UV_CACHE_DIR` to a folder on the same drive and `UV_LINK_MODE=copy`.
-- Run: `run.bat run`, or `uv run python src/app.py` (add `--dotenv` to load `.env.local` and `.env`), or `docker compose --env-file .env.compose up -d --build`
+- `pyproject.toml` — hatchling, `requires-python = ">=3.12"`, version `0.1.0`, src layout, only the named dependencies.
+- `src/scuti_stt_moonshine/` — the package; `__init__.py` exports the public names.
+- `README.md` — what it does, `uv add` install, one runnable `asyncio` example.
+- `AGENTS.md` — this file; `CLAUDE.md` is exactly `@AGENTS.md`.
+- `CHANGELOG.md` — one `0.1.0` entry: the service became a library (service tag `service-final`).
+- `LICENSE` and `.gitignore` stay as they are.
 
 ## Rules
-- Load downloaded weights only. No startup, warm-up or request downloads; missing weights return 503 with an admin Updates Download hint. Only the Updates download callback may fetch weights.
-- Follow the `model-service-parity` skill and `AI/ModelServices/_docs/SHARED-FEATURES.md` (what must match in every model service) and `AI/ModelServices/_docs/SERVICE-SPECIFIC.md` (what differs on purpose). A change to a shared feature goes to every service; a new difference goes into `SERVICE-SPECIFIC.md` in the same change.
-- `web/index.html`, `src/tokens.py`, `src/settings.py`, `src/updates.py` and `.dockerignore` are copies shared with the other model services. Change one, copy it to the others, run `python tools/check_sync.py` in each repo.
-- Built from STT_Whisper_Model (same app shape and shared files). Differences: `POST /v1/transcribe` takes raw 16 kHz mono s16le PCM as the body (no ffmpeg here; the caller decodes) and `language`, `beam_size`, `word_timestamps`, `stream` as query options (others 422); streaming is one JSON line per segment; no `trust_remote_code`, no project models, no `temperature`/`max_tokens`; `beam_size` and `word_timestamps` are accepted and ignored (`words` is always empty); only English (`language` `en`/`auto`, else 422). Audio is split into phrases at pauses of 0.5 s or more (`engine.phrases`), one segment each; a phrase over 30 s is cut at its quietest point (`engine.cuts`); a finished phrase (pause after it) is remembered by audio hash in `Loaded._kept`, which is why live dictation stays cheap; `engine.TOKENS_PER_SECOND` caps what a phrase may say, since the library stops only at 192 tokens; `model` is `tiny` or `base`, `compute_type` is `float` or `quantized`; no `vad_filter`.
-- Decoding is deterministic, so every request is cached (key = audio + options + engine generation). Model errors are logged and never sent (they can hold paths).
-- Changing `num_thread` drops the loaded model: the library builds its onnxruntime sessions without a thread option, so `engine.load` swaps `onnxruntime.InferenceSession` for the duration of the build to set `intra_op_num_threads`; the next call reloads the model. This also bumps `generation`, which empties the cache.
-- Weights are the Hub repo `UsefulSensors/moonshine`, folder `onnx/merged/<model>/<compute_type>`; `engine.load` loads only downloaded files in that folder; the Updates Download action installs it. The Updates card compares the whole repository revision. The library needs `model_name` even with `models_dir`, and bundles its own tokenizer.
-- Variants: `src/variants.py` lists size x number format (real file sizes from `UsefulSensors/moonshine`; the estimate is arithmetic and labelled so), `src/hardware.py` reads RAM and the GPU (the same file as in STT_Whisper_Model). `/admin/variant` saves `model` and `compute_type`, restart settings. CPU only: no GPU variant, because the GPU build of onnxruntime cannot be installed beside the CPU one.
-- Behaviour changes update `README.md`, `deployment.md`, `docs/guide-web-ui.md`, `.env.example` and `CHANGELOG.md` in the same commit.
-- Never read or print `.env`, `.env.local`, `.env.compose`, `tokens.json` or `settings.json`.
-- Commit with the noreply author email `214214011+scutiii2@users.noreply.github.com` (another address is rejected on push). Push `main`, then run `python tools/publish_live.py`. Build Docker only when the Dockerfile or the dependencies changed.
+
+- A library loads and runs one model. Public calls that load, infer or download are `async`; run blocking work with `asyncio.to_thread`.
+- An instance holding a model guards inference with one `asyncio.Lock`.
+- Import heavy model packages inside functions, so importing the package stays fast.
+- Errors are standard: `ValueError` bad input, `FileNotFoundError` missing weights, `RuntimeError` engine failure; messages hold no secrets, chain the cause.
+- No shared base package and no imports from LocalRouter. Copying a small helper is fine.
+- English only: `language` must be `None`, `""`, `"auto"` or `"en"`, else `ValueError`.
+- `BUILDS = ("tiny-quantized", "tiny-float", "base-quantized", "base-float")`; `DEFAULT_BUILD = "tiny-quantized"`.
+- `download(folder, build, *, client)` streams weights from Hugging Face into `onnx/merged/<size>/<precision>/`.
+- `Moonshine.load(folder, build=DEFAULT_BUILD)` → `Moonshine`; `transcribe(audio, *, language=None)` → `Transcript`.
+- `words` is always `()`.

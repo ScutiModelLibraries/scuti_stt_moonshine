@@ -1,30 +1,20 @@
 [project]
-name = "stt_moonshine_model"
-description = "One HTTP service that runs the Moonshine speech-to-text model (Moonshine ONNX) on the CPU for every project"
+name = "scuti-stt-moonshine"
+description = "English transcription library built on local Moonshine ONNX weights (CPU)."
 version = "0.1.0"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
-    "python-dotenv==1.2.2",
-    "fastapi>=0.115",
-    "uvicorn>=0.30",
-    "useful-moonshine-onnx",
+    "useful-moonshine-onnx==20251121",
+    "av>=14.0",
+    "numpy",
+    "httpx>=0.27",
 ]
-
-[dependency-groups]
-dev = ["pytest>=8.0", "httpx>=0.27", "playwright>=1.40"]
-
-[tool.uv]
-package = false  # runs from src/, only the dependencies are installed
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-bypass-selection = true  # runs from src/, installs only the dependencies
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["tests"]
+packages = ["src/scuti_stt_moonshine"]
